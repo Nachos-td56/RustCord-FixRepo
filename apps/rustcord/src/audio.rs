@@ -37,7 +37,7 @@ fn decode(bytes: Arc<[u8]>) -> Result<Decoder<Cursor<Arc<[u8]>>>, String> {
         }
     }
 
-    // Last resort (should almost never hit)
+    // last resort (should almost never hit)
     Decoder::new(Cursor::new(bytes)).map_err(|e| e.to_string())
 }
 
