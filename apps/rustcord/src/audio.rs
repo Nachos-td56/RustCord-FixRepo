@@ -19,7 +19,12 @@ pub fn is_audio(filename: &str, content_type: Option<&str>) -> bool {
 /// is how Discord serves soundboard sounds), so retry with format hints.
 /// always pass byte length + seekable so duration + seeking work on MP3s
 fn decode(bytes: Arc<[u8]>) -> Result<Decoder<Cursor<Arc<[u8]>>>, String> {
+    if bytes.is_empty() {
+        return Err("empty audio file".into());
+    }
+
     let len = bytes.len() as u64;
+    let mut last_err = String::new();
 
     // prefer the builder path so we always have byte_len + seekable.
     for hint in [None, Some("mp3"), Some("ogg"), Some("wav"), Some("flac"), Some("m4a"), Some("aac")] {
@@ -32,13 +37,20 @@ fn decode(bytes: Arc<[u8]>) -> Result<Decoder<Cursor<Arc<[u8]>>>, String> {
             builder = builder.with_hint(h);
         }
 
-        if let Ok(d) = builder.build() {
-            return Ok(d);
+        match builder.build() {
+            Ok(d) => return Ok(d),
+            Err(e) => last_err = e.to_string(),
         }
     }
 
     // last resort (should almost never hit)
-    Decoder::new(Cursor::new(bytes)).map_err(|e| e.to_string())
+    Decoder::new(Cursor::new(bytes)).map_err(|e| {
+        if last_err.is_empty() {
+            e.to_string()
+        } else {
+            format!("{e} (also tried hints: {last_err})")
+        }
+    })
 }
 
 pub struct Playing {
@@ -221,19 +233,24 @@ impl AudioPlayer {
         if let Some(old) = self.current.take() {
             old.sink.stop();
         }
+
         if self.output.is_none() {
             let mut out = DeviceSinkBuilder::open_default_sink()
                 .map_err(|e| format!("No audio output device: {e}"))?;
             out.log_on_drop(false);
             self.output = Some(out);
         }
+
         let output = self.output.as_ref().expect("output initialised");
+
         let decoder = decode(bytes).map_err(|e| format!("Can't play this file: {e}"))?;
         let duration = decoder.total_duration();
+
         let sink = Sink::connect_new(output.mixer());
         sink.set_volume(if self.muted { 0.0 } else { 1.0 });
         sink.append(decoder);
-        sink.play(); // force start — connect_new can leave it paused on first open
+        sink.play(); // force start - connect_new can leave it paused on first open
+
         self.current = Some(Playing {
             url: url.to_string(),
             sink,
