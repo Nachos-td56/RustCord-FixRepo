@@ -17,18 +17,28 @@ pub fn is_audio(filename: &str, content_type: Option<&str>) -> bool {
 
 /// Decode audio bytes. Symphonia can't always sniff a bare MP3 (no ID3 tag, which
 /// is how Discord serves soundboard sounds), so retry with format hints.
+/// always pass byte length + seekable so duration + seeking work on MP3s
 fn decode(bytes: Arc<[u8]>) -> Result<Decoder<Cursor<Arc<[u8]>>>, String> {
-    let first = match Decoder::new(Cursor::new(bytes.clone())) {
-        Ok(d) => return Ok(d),
-        Err(e) => e.to_string(),
-    };
     let len = bytes.len() as u64;
-    for hint in ["mp3", "ogg", "wav", "flac"] {
-        if let Ok(d) = Decoder::builder().with_data(Cursor::new(bytes.clone())).with_byte_len(len).with_hint(hint).build() {
+
+    // prefer the builder path so we always have byte_len + seekable.
+    for hint in [None, Some("mp3"), Some("ogg"), Some("wav"), Some("flac"), Some("m4a"), Some("aac")] {
+        let mut builder = Decoder::builder()
+            .with_data(Cursor::new(bytes.clone()))
+            .with_byte_len(len)
+            .with_seekable(true);
+
+        if let Some(h) = hint {
+            builder = builder.with_hint(h);
+        }
+
+        if let Ok(d) = builder.build() {
             return Ok(d);
         }
     }
-    Err(first)
+
+    // Last resort (should almost never hit)
+    Decoder::new(Cursor::new(bytes)).map_err(|e| e.to_string())
 }
 
 pub struct Playing {
@@ -212,7 +222,8 @@ impl AudioPlayer {
             old.sink.stop();
         }
         if self.output.is_none() {
-            let mut out = DeviceSinkBuilder::open_default_sink().map_err(|e| format!("No audio output device: {e}"))?;
+            let mut out = DeviceSinkBuilder::open_default_sink()
+                .map_err(|e| format!("No audio output device: {e}"))?;
             out.log_on_drop(false);
             self.output = Some(out);
         }
@@ -222,8 +233,12 @@ impl AudioPlayer {
         let sink = Sink::connect_new(output.mixer());
         sink.set_volume(if self.muted { 0.0 } else { 1.0 });
         sink.append(decoder);
-        sink.play(); // force start — connect_new can leave it paused on first open, it should make medias audio play first try
-        self.current = Some(Playing { url: url.to_string(), sink, duration });
+        sink.play(); // force start — connect_new can leave it paused on first open
+        self.current = Some(Playing {
+            url: url.to_string(),
+            sink,
+            duration,
+        });
         Ok(())
     }
 
