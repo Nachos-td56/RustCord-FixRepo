@@ -222,6 +222,7 @@ impl AudioPlayer {
         let sink = Sink::connect_new(output.mixer());
         sink.set_volume(if self.muted { 0.0 } else { 1.0 });
         sink.append(decoder);
+        sink.play(); // force start — connect_new can leave it paused on first open, it should make medias audio play first try
         self.current = Some(Playing { url: url.to_string(), sink, duration });
         Ok(())
     }
