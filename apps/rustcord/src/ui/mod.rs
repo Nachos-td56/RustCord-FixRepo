@@ -1900,9 +1900,14 @@ pub fn paint_avatar(ui: &Ui, rect: Rect, url: Option<String>, name: &str) {
     }
 }
 
-/// group DM with no icon of its own: the recipients avatars as small overlapping circles (your left out, like Discord does it) 
+/// group DM with no icon of its own: the recipients avatars as small overlapping circles (the user left out, like Discord does it)
 /// cut is whatever is behind the row, so each circle gets a little gap
 pub fn paint_group_avatar(ui: &Ui, rect: Rect, users: &[&discord::model::User], cut: Color32, hovered: bool) {
+
+    if !ui.is_rect_visible(rect) || !(rect.width() > 0.0) {
+        return; // offscreen or bogus size (the !(> 0) also catches NaN)
+    }
+
     let w = rect.width();
     // (circle size, centers) all as fractions of the full avatar
     let (d, spots): (f32, &[(f32, f32)]) = match users.len() {
@@ -1911,9 +1916,9 @@ pub fn paint_group_avatar(ui: &Ui, rect: Rect, users: &[&discord::model::User], 
             paint_avatar(ui, rect, Some(avatar_uri(users[0], 64, hovered)), users[0].display_name());
             return;
         }
-        2 => (0.60, &[(-0.20, -0.20), (0.20, 0.20)]),
-        3 => (0.50, &[(0.0, -0.22), (-0.22, 0.20), (0.22, 0.20)]),
-        _ => (0.46, &[(-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)]),
+        2 => (0.68, &[(-0.16, -0.16), (0.16, 0.16)]),
+        3 => (0.59, &[(0.0, -0.205), (-0.205, 0.20), (0.205, 0.20)]),
+        _ => (0.55, &[(-0.225, -0.225), (0.225, -0.225), (-0.225, 0.225), (0.225, 0.225)]),
     };
     for (u, (dx, dy)) in users.iter().zip(spots) {
         let center = rect.center() + vec2(dx * w, dy * w);
