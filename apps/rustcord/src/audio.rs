@@ -306,9 +306,19 @@ impl AudioPlayer {
     }
 
     pub fn seek(&mut self, url: &str, fraction: f32) {
+        let fraction = fraction.clamp(0.0, 1.0);
+
+        // track already ended: the sink is empty and seeking it does nothing, so start it again first (same as pressing play on a finished track)
+        let ended = self.current.as_ref().is_some_and(|p| p.url == url && p.sink.empty());
+        if ended {
+            if let Some(bytes) = self.cache.get(url).cloned() {
+                let _ = self.start(url, bytes);
+            }
+        }
+
         if let Some(p) = self.current.as_ref().filter(|p| p.url == url) {
             if let Some(d) = p.duration {
-                let _ = p.sink.try_seek(d.mul_f32(fraction.clamp(0.0, 1.0)));
+                let _ = p.sink.try_seek(d.mul_f32(fraction));
             }
         }
     }
