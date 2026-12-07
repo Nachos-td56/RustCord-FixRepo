@@ -1877,7 +1877,14 @@ impl RustCord {
             let av = Rect::from_center_size(pos2(inner.left() + 24.0, inner.center().y), vec2(32.0, 32.0));
             // Animated avatars and decorations play while the row is hovered.
             let avatar = recipient.map(|u| super::avatar_uri(u, 64, resp.hovered())).or(avatar);
-            paint_avatar(ui, av, avatar, &name);
+            if is_group && avatar.is_none() {
+                // no custom group pic -> collage of the other people in it
+                let cut = if selected { t.bg_selected } else if resp.hovered() { t.bg_hover } else { t.bg_secondary };
+                let people: Vec<_> = c.recipients.iter().take(4).collect();
+                super::paint_group_avatar(ui, av, &people, cut, resp.hovered());
+            } else {
+                paint_avatar(ui, av, avatar, &name);
+            }
             if let Some(deco) = recipient.and_then(|u| super::decoration_uri(u, resp.hovered())) {
                 egui::Image::new(deco).paint_at(ui, av.expand(av.width() * 0.1));
             }
