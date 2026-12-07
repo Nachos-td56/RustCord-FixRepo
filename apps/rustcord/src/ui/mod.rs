@@ -1900,6 +1900,30 @@ pub fn paint_avatar(ui: &Ui, rect: Rect, url: Option<String>, name: &str) {
     }
 }
 
+/// group DM with no icon of its own: the recipients avatars as small overlapping circles (your left out, like Discord does it) 
+/// cut is whatever is behind the row, so each circle gets a little gap
+pub fn paint_group_avatar(ui: &Ui, rect: Rect, users: &[&discord::model::User], cut: Color32, hovered: bool) {
+    let w = rect.width();
+    // (circle size, centers) all as fractions of the full avatar
+    let (d, spots): (f32, &[(f32, f32)]) = match users.len() {
+        0 => return,
+        1 => {
+            paint_avatar(ui, rect, Some(avatar_uri(users[0], 64, hovered)), users[0].display_name());
+            return;
+        }
+        2 => (0.60, &[(-0.20, -0.20), (0.20, 0.20)]),
+        3 => (0.50, &[(0.0, -0.22), (-0.22, 0.20), (0.22, 0.20)]),
+        _ => (0.46, &[(-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)]),
+    };
+    for (u, (dx, dy)) in users.iter().zip(spots) {
+        let center = rect.center() + vec2(dx * w, dy * w);
+        let mini = Rect::from_center_size(center, vec2(d * w, d * w));
+        // gap ring so the circles dont blend into each other
+        ui.painter().circle_filled(center, mini.width() / 2.0 + 1.5, cut);
+        paint_avatar(ui, mini, Some(avatar_uri(u, 64, hovered)), u.display_name());
+    }
+}
+
 /// Discord's name badges: "✓ OFFICIAL" for Discord's system account, "APP" for
 /// bots ("✓ APP" when verified). Nothing for normal users.
 pub fn bot_badge(ui: &mut Ui, t: &Theme, user: &discord::model::User) {
