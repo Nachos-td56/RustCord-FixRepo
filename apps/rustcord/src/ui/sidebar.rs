@@ -1848,7 +1848,7 @@ impl RustCord {
             let is_group = c.kind == channel_kind::GROUP_DM;
             let recipient = (c.kind == channel_kind::DM).then(|| c.recipients.first()).flatten();
             // A group's own picture when it has one (else its initial).
-            let group_icon = c.icon.as_ref().filter(|_| recipient.is_none()).map(|h| format!("https://cdn.discordapp.com/channel-icons/{}/{h}.png?size=64", id.0));
+            let group_icon = c.icon.as_ref().filter(|h| !h.is_empty()).filter(|_| recipient.is_none()).map(|h| format!("https://cdn.discordapp.com/channel-icons/{}/{h}.png?size=64", id.0));
             let avatar = recipient.map(|u| u.avatar_or_default(64)).or(group_icon);
             let selected = self.current_channel == Some(id) && !self.friends_open;
             let unread = self.store.is_unread(id);
@@ -1877,14 +1877,34 @@ impl RustCord {
             let av = Rect::from_center_size(pos2(inner.left() + 24.0, inner.center().y), vec2(32.0, 32.0));
             // Animated avatars and decorations play while the row is hovered.
             let avatar = recipient.map(|u| super::avatar_uri(u, 64, resp.hovered())).or(avatar);
+
             if is_group && avatar.is_none() {
-                // no custom group pic -> collage of the other people in it
+                // no custom group pic -> summary of the other people in it
                 let cut = if selected { t.bg_selected } else if resp.hovered() { t.bg_hover } else { t.bg_secondary };
-                let people: Vec<_> = c.recipients.iter().take(4).collect();
-                super::paint_group_avatar(ui, av, &people, cut, resp.hovered());
+                // everyone but you, no dupes, max 4
+                let me = self.store.me_id();
+                let mut people: Vec<&discord::model::User> = Vec::new();
+                for u in &c.recipients {
+                    if Some(u.id) != me && !people.iter().any(|p| p.id == u.id) {
+                        people.push(u);
+                        if people.len() == 4 {
+                            break;
+                        }
+                    }
+                }
+                if people.is_empty() {
+                    // everybody left, just you. your initial in a colored circle, like Discord
+                    let me_name = self.store.me.as_ref().map(|m| m.display_name().to_string()).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| name.clone());
+                    // last resort so its never blank
+                    let me_name = if me_name.trim().is_empty() { "?".to_string() } else { me_name };
+                    paint_avatar(ui, av, None, &me_name);
+                } else {
+                    super::paint_group_avatar(ui, av, &people, cut, resp.hovered());
+                }
             } else {
                 paint_avatar(ui, av, avatar, &name);
             }
+
             if let Some(deco) = recipient.and_then(|u| super::decoration_uri(u, resp.hovered())) {
                 egui::Image::new(deco).paint_at(ui, av.expand(av.width() * 0.1));
             }
